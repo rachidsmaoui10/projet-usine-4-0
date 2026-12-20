@@ -1,7 +1,7 @@
-﻿"""Inspection NEU : rÃ©fÃ©rence classique, mesures communes, seuil coÃ»t.
+"""Inspection NEU : référence classique, mesures communes, seuil coût.
 --train-classique : ajuste les SVM et seuils, sans test.
---validation-yolo : Ã©value les trois poids YOLO et choisit leurs seuils.
---test : mesure finale de tous les modÃ¨les dÃ©jÃ  figÃ©s.
+--validation-yolo : évalue les quatre poids YOLO et choisit leurs seuils.
+--test : mesure finale de tous les modèles déjà figés.
 """
 import os
 for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
@@ -33,7 +33,7 @@ IOUS = np.linspace(.5, .95, 10)
 
 
 def iou(a, b):
-    """BoÃ®te xyxy normalisÃ©e versus N boÃ®tes."""
+    """Boîte xyxy normalisée versus N boîtes."""
     b = np.asarray(b, dtype=float).reshape(-1, 4)
     if not len(b):
         return np.empty(0)
@@ -45,14 +45,14 @@ def iou(a, b):
 
 
 def charger(jeu, split):
-    """Les labels YOLO sont les vÃ©ritÃ©s terrain. Aucun changement de split."""
+    """Les labels YOLO sont les vérités terrain. Aucun changement de split."""
     racine = DATA / JEUX[jeu]
     fichiers = sorted((racine/"images"/split).glob("*.jpg"))
     assert fichiers, f"Images absentes : {racine}, {split}"
     verites = {}
     for p in fichiers:
         lignes = (racine/"labels"/split/(p.stem+".txt")).read_text().splitlines()
-        objets = set()  # supprimer les lignes exactement dupliquÃ©es
+        objets = set()  # supprimer les lignes exactement dupliquées
         for ligne in lignes:
             if not ligne.strip():
                 continue
@@ -70,7 +70,7 @@ def image_grise(p):
 
 
 def propositions(im, percentile):
-    """RÃ©gions Ã  fort contraste local, complÃ©tÃ©es par quelques fenÃªtres fixes."""
+    """Régions à fort contraste local, complétées par quelques fenêtres fixes."""
     h, w = im.shape
     residu = np.abs(im - ndi.gaussian_filter(im, 3))
     gy, gx = np.gradient(im)
@@ -89,7 +89,7 @@ def propositions(im, percentile):
         regions.append((max(0,(x.start-8)/w), max(0,(y.start-8)/h),
                         min(1,(x.stop+8)/w), min(1,(y.stop+8)/h)))
     regions.sort(key=lambda b: (b[2]-b[0])*(b[3]-b[1]), reverse=True)
-    # Couvrir aussi les dÃ©fauts diffus ou trÃ¨s allongÃ©s.
+    # Couvrir aussi les défauts diffus ou très allongés.
     fixes = [(0,0,1,1), (.1,.1,.9,.9)]
     fixes += [(x,y,x+.6,y+.6) for x in (0,.4) for y in (0,.4)]
     fixes += [(0,y,1,y+.5) for y in (0,.25,.5)]
@@ -98,7 +98,7 @@ def propositions(im, percentile):
 
 
 def features(im, boite):
-    """HOG sur une vignette 32x32, histogramme gris et gÃ©omÃ©trie."""
+    """HOG sur une vignette 32x32, histogramme gris et géométrie."""
     h, w = im.shape
     x1, y1, x2, y2 = boite
     x1, x2 = int(np.floor(x1*w)), int(np.ceil(x2*w))
@@ -131,7 +131,7 @@ def exemples_train(fichiers, verites):
             X.append(features(im, b))
             y.append(c)
         vrais = [o[1:] for o in objets]
-        # Le fond est appris sur rÃ©gions ne recouvrant presque aucun dÃ©faut.
+        # Le fond est appris sur régions ne recouvrant presque aucun défaut.
         negatives = [b for b in propositions(im, 85) if iou(b,vrais).max(initial=0)<.1]
         for b in negatives[:2]:
             X.append(features(im,b))
@@ -164,7 +164,7 @@ def predire_classique(modele, pre):
         marges = modele.decision_function(X)
         choix = marges.argmax(1)
         classes = modele.classes_[choix]
-        # Score monotone de marge, pas une probabilitÃ© calibrÃ©e.
+        # Score monotone de marge, pas une probabilité calibrée.
         scores = expit(marges.max(1))
         candidats = [(int(c),float(s),tuple(b)) for c,s,b in zip(classes,scores,boites) if c!=-1]
         resultats.extend((identifiant,c,s,b) for c,s,b in nms(candidats))
@@ -204,7 +204,7 @@ def ap_101(tp, n):
 
 
 def calculer(predictions, verites):
-    """Les mÃªmes IoU, appariements et AP pour les mÃ©thodes classiques et YOLO."""
+    """Les mêmes IoU, appariements et AP pour les méthodes classiques et YOLO."""
     lignes = []
     for c,nom in enumerate(CLASSES):
         scores,vrais,n = apparier(predictions,verites,c,.5)
@@ -358,4 +358,3 @@ def main():
 
 if __name__=="__main__":
     main()
-
