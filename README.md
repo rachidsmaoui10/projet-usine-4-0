@@ -1,187 +1,202 @@
-# Application au deep learning — TD
+# Projet Usine 4.0 — CY Tech
 
-Module ING3 option IA, CY Tech
+Application au deep learning, ING3 option IA, décembre 2026  
+Étudiant : **Rachid SMAOUI** (projet réalisé individuellement ; situation expliquée séparément à l’enseignant).
 
-Chaque TD est un notebook **marimo** : un simple fichier Python que l'on ouvre dans le navigateur, avec des
-cellules à exécuter, du code à compléter et des tests automatiques. Les fichiers se versionnent proprement
-avec Git : vos TD complétés sont rendus à la fin du module, avec le projet, sur le dépôt de votre groupe
-(voir « Rendu »).
+Le projet traite deux besoins industriels : la détection et la localisation des défauts de tôles (NEU-DET), y compris lorsqu'une classe est rare, et la détection d'anomalies de fonctionnement de pompes (SKAB). Le rapport est dans [projet/rapport.pdf](projet/rapport.pdf).
 
-Les TD sont mis en ligne ici au fur et à mesure, un par séance. **Vous clonez ce dépôt une seule fois**, au
-TD 1. Ensuite, au début de chaque séance, une seule commande récupère le nouveau TD dans votre dossier, à côté
-de votre travail, sans rien écraser :
+## 1. Installation
+
+Prérequis : Git, [uv](https://docs.astral.sh/uv/), accès Internet pour le premier téléchargement des dépendances/données, et accès au dépôt privé. Depuis un dossier vide :
 
 ```bash
-uv run python recuperer_td.py
+git clone --branch submission/final https://github.com/rachidsmaoui10/projet-usine-4-0.git
+cd projet-usine-4-0
+uv sync
 ```
 
-Le détail est dans « Récupérer le TD suivant ».
+Le projet conserve l’environnement du cours (`pyproject.toml`, `uv.lock`, `outils/`). Les commandes passent par `uv run` ; pas d'activation manuelle d'un environnement. Les calculs ont été exécutés sur CPU ; aucun GPU CUDA n'est nécessaire.
 
-## Installation (une seule fois, environ 15 minutes)
+## 2. Données et sauvegardes
 
-L'environnement est géré par **uv**. uv installe aussi la bonne version de Python : inutile d'installer
-Python vous-même.
+1. Télécharger le jeu [NEU-DET](https://www.kaggle.com/datasets/zy12345/neudet) sur Kaggle (1 800 images JPG et 1 800 annotations XML). Extraire le dataset dans `donnees/NEU/`, conformément à la section Données du [dépôt du cours](https://github.com/FranklinB13/applications-modeles-ia-td). Préserver les noms des images et annotations et leurs répertoires. La commande de préparation utilise `tp.voc_vers_yolo` et le découpage officiel `tp.decoupage_neu()`.
+2. SKAB est téléchargé/chargé automatiquement par `tp.charger_skab()` au premier lancement. Ne pas mélanger les enregistrements.
+3. Dans les [Releases du dépôt](https://github.com/rachidsmaoui10/projet-usine-4-0/releases/tag/rendu-usine4), télécharger l'asset **usine4-modeles.zip** et extraire son contenu directement dans `projet/modeles/` (sans dossier intermédiaire supplémentaire). Cela fournit les poids et seuils déjà figés, sans les versionner dans Git. Si le dossier `projet/modeles/` contient déjà les neuf fichiers requis (par exemple dans l’archive de vérification), il n’est pas nécessaire de télécharger ou d’extraire de nouveau les poids.
 
-1. Installez uv, une fois par ordinateur (aucun droit d'administrateur n'est nécessaire), puis fermez et
-   rouvrez le terminal :
+Fichiers attendus :
 
-   ```bash
-   # Windows (PowerShell)
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-   # macOS et Linux
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   ```
+```text
+projet/modeles/
+├── classique_complet.joblib
+├── classique_rare.joblib
+├── yolo_complet.pt
+├── yolo_rare.pt
+├── yolo_rare_equilibre.pt
+├── yolo_rare_augmente.pt
+├── inspection_seuils_yolo.json
+├── skab_classiques.joblib
+├── skab_ae.pt
+└── skab_lstm.pt          # facultatif : étude complémentaire, validation seule
+```
 
-2. Récupérez le dépôt, créez l'environnement et vérifiez l'installation :
+Sous PowerShell, après avoir téléchargé l'archive dans le dossier courant :
 
-   ```bash
-   git clone https://github.com/FranklinB13/applications-modeles-ia-td
-   cd applications-modeles-ia-td
-   uv sync
-   uv run python verifier_installation.py --donnees
-   ```
+```powershell
+Expand-Archive -Path .\usine4-modeles.zip -DestinationPath .\projet\modeles -Force
+```
 
-3. Créez votre dépôt de rendu, celui que vous rendrez à la fin du module. C'est à faire une seule fois, au
-   TD 1, et c'est l'étape la plus délicate : suivez-la dans l'ordre.
-
-   a. Dites à Git qui vous êtes (une fois par ordinateur) :
-
-      ```bash
-      git config --global user.name "Prénom Nom"
-      git config --global user.email "votre.adresse@cyu.fr"
-      ```
-
-   b. Sur GitHub, créez un dépôt **privé** et **vide** : ne cochez ni README, ni `.gitignore`, ni licence.
-      Dans ce dépôt, ajoutez l'enseignant comme collaborateur (Settings, Collaborators : `FranklinB13`).
-
-   c. Dans le dossier du dépôt cloné, reliez les deux dépôts (remplacez `<votre-compte>/<votre-depot>`) :
-
-      ```bash
-      git remote rename origin prof
-      git remote add origin https://github.com/<votre-compte>/<votre-depot>
-      git push -u origin main
-      ```
-
-   Ne faites pas de *fork* : le fork d'un dépôt public est public, et tout le monde verrait vos réponses.
-   Après cette étape, votre dossier est relié à deux dépôts : `origin`, le vôtre, où part votre travail, et
-   `prof`, celui-ci, d'où arrivent les nouveaux TD. Vérifiez-le avec `git remote -v`.
-
-`uv sync` crée l'environnement dans `.venv/`, avec exactement les versions inscrites dans `uv.lock` : les mêmes
-pour tout le monde, celles avec lesquelles les TD ont été vérifiés. PyTorch y est installé en version CPU, plus
-légère, qui suffit pour tous les TD. Ne modifiez pas `uv.lock` et n'ajoutez pas de bibliothèque sans en parler
-à l'enseignant.
-
-## Lancer un TD
+Sous Linux/macOS, avec `unzip` :
 
 ```bash
-uv run marimo edit tp1_vision.py
+mkdir -p projet/modeles
+unzip usine4-modeles.zip -d projet/modeles
 ```
 
-`uv run` lance la commande dans l'environnement du dépôt : il n'y a rien à activer.
+L'asset **resultats_usine4.zip** présente les CSV et illustrations des exécutions du 20 décembre 2026. Conformément au sujet, les sauvegardes de modèles, données générées, caches et sorties ne font pas partie des fichiers versionnés ; les archives de vérification peuvent les contenir. Ne charger les fichiers de modèles que depuis ce dépôt de confiance.
 
-Le notebook s'ouvre dans le navigateur. Vos modifications sont enregistrées dans le fichier `.py`.
+## 3. Reproduction des résultats
 
-Trois choses à savoir sur marimo :
-
-- quand vous modifiez une cellule, toutes celles qui utilisent ses résultats se relancent automatiquement ;
-- une variable ne peut être définie que dans **une seule cellule**. Dans vos cellules de test, préfixez vos
-  variables d'un tiret bas (`_x`, `_modele`) pour qu'elles restent locales à la cellule. Sinon, marimo affiche
-  une erreur du type *« This cell redefines variables from other cells »* ;
-- pour arrêter marimo, fermez l'onglet puis faites Ctrl + C dans le terminal.
-
-## Récupérer le TD suivant
-
-Au début de chaque séance, dans le dossier du dépôt :
+Depuis la racine du dépôt, après avoir suivi les étapes précédentes :
 
 ```bash
-uv run python recuperer_td.py
+uv run python -m projet.main
 ```
 
-Le script fait trois choses, et affiche ce qu'il a fait :
+La commande prépare ou vérifie les découpages, charge les sauvegardes et reproduit les évaluations de test de toutes les variantes. Elle ne réentraîne aucun modèle et ne choisit aucun seuil sur le test. Un message explicite indique si des poids sont manquants.
 
-1. il enregistre votre travail en cours (un commit), pour que rien ne se perde ;
-2. il récupère les nouveaux fichiers de l'enseignant : le notebook du TD, ses tests dans `outils/`, et pour
-   certains TD un modèle fourni dans `modeles/`. Il vous donne la commande pour ouvrir le nouveau TD ;
-3. il envoie le tout sur votre dépôt de rendu (`git push`).
+**Dernière durée mesurée : 1,64 min (98,4 s)** ; précédente relance : 1,73 min (103,8 s) sur Intel Core i5-1335U, 15,6 Go de RAM, Windows, CPU uniquement, Python 3.13, PyTorch CPU et Ultralytics 8.4.175. Mesure après installation, téléchargement des données et préparation initiale, avec les poids présents. Le premier lancement sur un clone propre peut prendre un peu plus de temps pour convertir/copier les images et télécharger SKAB. Le temps sur une machine de l’école n'a pas été mesuré.
 
-Votre travail n'est jamais écrasé. Deux cas particuliers, que le script gère et explique :
-
-- si vous avez modifié un fichier fourni (dans `outils/` par exemple) et que l'enseignant l'a mis à jour, le
-  script reprend la version de l'enseignant ;
-- si l'enseignant a corrigé un notebook que vous avez déjà commencé, le script annule la récupération et ne
-  touche à rien : prévenez l'enseignant.
-
-Si une bibliothèque a changé de version, `uv run` met l'environnement à jour tout seul au lancement suivant :
-il n'y a rien d'autre à faire.
-
-Sans le script, les mêmes étapes à la main :
+### Refaire les entraînements si nécessaire (long)
 
 ```bash
-git add -A
-git commit -m "TD 1 : fin de séance"
-git pull --no-rebase --no-edit prof main
-git push
+uv run python -m projet.main --train
 ```
 
-À la main, un conflit sur un fichier de `outils/` se règle en reprenant la version de l'enseignant :
-`git checkout prof/main -- outils/`, puis `git commit --no-edit`.
+Cette option reconstruit les jeux, réentraîne les quatre YOLO, les références classiques et SKAB, et sélectionne les seuils sur validation uniquement. Les entraînements CPU prennent plusieurs dizaines de minutes (non inclus dans les 1,73 min ci-dessus). Pour des résultats identiques, utiliser les sauvegardes fournies. Après avoir figé les modèles, la commande sans option permet de reproduire le test. Ne pas modifier les réglages à partir des résultats de test.
 
-## Données
+Autres commandes :
 
-| Données | Utilisées dans | Comment les obtenir |
-|---|---|---|
-| Oxford-IIIT Pet | TD 1 | Téléchargé automatiquement (`verifier_installation.py --donnees`) |
-| Construction-PPE (EPI sur chantier) | TD 2, TD 4 | Téléchargé automatiquement (`verifier_installation.py --donnees`, environ 650 Mo) |
-| ETTh1 (transformateur électrique) | TD 3 | Téléchargé automatiquement |
-| SKAB (capteurs d'une pompe) | Projet, brique 3 | Téléchargé automatiquement |
-| Fashion-MNIST (vêtements) | TD 4, pour aller plus loin | Téléchargé automatiquement |
-| Cora (articles scientifiques et citations) | TD 5a | Téléchargé automatiquement |
-| CartPole, MountainCar (simulateurs) | TD 5b | Aucune donnée : fournis par la bibliothèque Gymnasium |
-| NEU-DET, défauts de surface d'acier | Projet, briques 1, 2 et 4 | Rechercher « NEU-DET » sur Kaggle (compte gratuit) : choisir une version qui contient les images **et** les annotations `.xml`, et décompresser le tout dans `donnees/NEU/` |
-
-Les dossiers `donnees/`, `cache/`, `sorties/` et les poids téléchargés dans `modeles/` ne sont pas versionnés
-(voir `.gitignore`). Seuls les modèles fournis pour les TD (`modeles/tp2_*.pt`, `modeles/tp4_*.pt`) le sont.
-
-## Organisation du dépôt
-
-```
-tp1_vision.py ... tp6_industrialisation.py   les TD, à compléter, mis en ligne un par un (le Jour 5 compte trois fichiers :
-                                            tp5_git_python_pytorch.py en ouverture, tp5a_graphes.py le matin,
-                                            tp5b_renforcement.py l'après-midi)
-outils/                                     code fourni (chargement, affichage, tests) : ne pas modifier
-cours/                                      diapositives de chaque jour (PDF), mises en ligne avec le TD, et sujet du projet
-recuperer_td.py                             récupère le TD suivant (uv run python recuperer_td.py)
-modeles/                                    modèles fournis et poids pré-entraînés téléchargés
-projet/                                     le sujet du projet Usine 4.0 (SUJET.md)
-sorties/                                    résultats d'entraînement (non versionnés)
-__marimo__/                                 copies des notebooks avec leurs sorties, créées par marimo (à versionner)
+```bash
+uv run python -m projet.main --prepare
+uv run python -m projet.analyser_erreurs
 ```
 
-## Rendu
+La première vérifie/prépare les données ; la seconde produit des illustrations d'erreurs **sur validation**, avec le modèle augmenté et le seuil déjà figé. Elle ne réutilise pas le test.
 
-Faites des commits réguliers (au moins un par séance) et poussez-les (`git push`) : l'historique Git fait
-partie de l'évaluation.
+### Études complémentaires sur validation (facultatives)
 
-Un notebook marimo est un fichier Python : il contient votre code et vos réponses, mais pas vos résultats
-(figures, tableaux, scores). Pendant que vous travaillez, marimo enregistre donc à côté de chaque notebook une
-copie avec ses sorties, dans un dossier `__marimo__/` (par exemple `__marimo__/tp1_vision.html`). Ajoutez ces
-fichiers `.html` à vos commits : ce sont eux qui montrent ce que vous avez obtenu.
+Les résultats principaux de test sont ceux des modèles gelés avant leur évaluation. Les deux études ci-dessous ont été menées séparément sur la validation, sans réutiliser le test ni remplacer les poids de la comparaison principale.
 
-Tout se rend sur le **dépôt du groupe** du projet Usine 4.0 : le projet dans `projet/`, et les TD de chaque
-membre dans son propre dossier (`prenom_nom/`, avec les `.py` et les `.html`). Les TD comptent pour un bonus
-individuel. L'architecture de ce dépôt, le modèle de README et la façon de le créer sont dans
-`projet/SUJET.md`.
+```bash
+uv run python -m projet.maintenance_lstm
+uv run python -m projet.etude_epochs --epochs 25
+uv run python -m projet.etude_epochs --epochs 50
+```
 
-## Licences
+Le LSTM est un autoencodeur récurrent à 16 ou 32 unités cachées : mêmes fenêtres, protocoles A/B/AB, coût et seuils candidats que l'autoencodeur CNN. Les six entraînements ont duré 26,60 s. Les deux commandes YOLO sont longues (21,39 et 41,25 min mesurées) : elles ne sont pas nécessaires pour reproduire le test principal. Profils YOLO : graine 0, résolution 256, batch 8, arrêt anticipé avec patience 6 ou 8, respectivement. Chaque entraînement part des poids génériques. La meilleure époque est observée sur la validation, non sur le test. Le modèle à 50 époques n'est pas le modèle utilisé pour les résultats de test ci-dessous.
 
-Le modèle fourni au TD 2, `modeles/tp2_yolov8n_ppe_20ep.pt`, est un YOLOv8n d'[Ultralytics](https://github.com/ultralytics/ultralytics)
-fine-tuné sur le jeu Construction-PPE ; les poids YOLOv8 sont distribués sous licence
-[AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html), et ce modèle l'est donc aussi.
+## 4. Organisation et protocole
 
-Le jeu Construction-PPE (TD 2 et TD 4) n'est pas copié dans ce dépôt : `outils/tp_utils.py` le télécharge depuis
-le site d'Ultralytics. Source : *Ultralytics Construction-PPE Dataset*, Ultralytics team, novembre 2026, licence
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-([documentation](https://docs.ultralytics.com/datasets/detect/construction-ppe/)). Modifications faites à la
-préparation : images réduites (640 px au plus sur le grand côté) ; la validation officielle (200 images) devient
-le test, et 100 des 800 images d'entraînement deviennent la validation (détail dans
-`donnees/construction-ppe/MODIFICATIONS.txt`).
+| Fichier | Rôle |
+|---|---|
+| `projet/main.py` | Entrée unique : préparation, contrôle des jeux et enchaînement |
+| `projet/inspection.py` | Référence HOG/SVM, prédictions YOLO, appariements IoU, métriques, seuils et coût |
+| `projet/entrainer_comparaison.py` | Entraînement YOLO complet, rare et répété |
+| `projet/preparer_augmentation.py` | Transformations ciblées et quatrième entraînement YOLO |
+| `projet/maintenance.py` | SKAB, ACP, Isolation Forest, autoencodeur, scores, seuils et évaluation |
+| `projet/maintenance_lstm.py` | Étude supplémentaire LSTM sur validation uniquement |
+| `projet/etude_epochs.py` | Étude sûre et indépendante des budgets 25/50 pour YOLO rare augmenté |
+| `projet/analyser_erreurs.py` | Illustrations et erreurs par image de validation |
+| `projet/preparer_rare.py`, `projet/preparer_rare_equilibre.py`, `projet/entrainer_neu.py` | Scripts intermédiaires de mise au point (la commande principale suffit) |
+| `projet/rapport.pdf` | Rapport et recommandations |
+
+**NEU-DET :** même découpage officiel pour toutes les méthodes : 1 080/120/600 images. La classe scratches est réduite de 180 à 15 originaux exclusivement au train (graine 0, 915 images restantes). Répétition et augmentation ciblée utilisent 75 copies ou variantes supplémentaires (990 images au train). Les 120 images de validation et 600 de test restent identiques. Les quatre YOLO sont entraînés à partir des mêmes poids génériques YOLOv8n, en 12 époques à 256 pixels, batch 8, CPU. Le coût métier vaut `10 * FN + FP` ; seuils 0,75 pour les références classiques et 0,10 pour les YOLO. La référence SVM compare quatre combinaisons (C et percentile) ; pour chacune, 23 seuils de score sont évalués sur la validation. Cette recherche locale reste limitée. Un appariement exige une classe correcte et IoU >= 0,50. La métrique mAP est calculée avec interpolation à 101 niveaux de rappel.
+
+**SKAB :** séparation par enregistrement : 8 expériences fournissent des préfixes normaux d’apprentissage, 9 servent à la validation, 17 au test. Normalisation ajustée sur le train ; fenêtres de 32 mesures, pas de 4. Trois protocoles de données normales comparés, ACP, Isolation Forest et autoencodeur convolutionnel temporel. Coût = `100 * événements manqués + 5 * (épisodes de fausse alerte + points normaux alertés * 4 / 32)`. Modèles et seuils sélectionnés par ce coût sur la validation. Le protocole AB combiné est retenu pour les trois familles. Un délai est mesuré depuis le début de l'anomalie annotée vers la première alerte dans cet intervalle ; ce n'est pas un temps d'avance sur une panne.
+
+## 5. Résultats de test
+
+| Inspection | mAP50 | mAP50-95 | Précision | Rappel | FN | FP | Coût |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Classique complet | 5,13 % | 1,71 % | 20,57 % | 7,51 % | 1330 | 417 | 13717 |
+| Classique rare | 4,92 % | 1,68 % | 13,40 % | 7,51 % | 1330 | 698 | 13998 |
+| YOLO complet | 67,85 % | 36,96 % | 41,16 % | 77,68 % | 321 | 1597 | 4807 |
+| YOLO rare | 52,97 % | 28,50 % | 34,65 % | 67,18 % | 472 | 1822 | 6542 |
+| YOLO rare répété | 62,42 % | 32,78 % | 42,76 % | 70,45 % | 425 | 1356 | 5606 |
+| YOLO rare augmenté | 66,95 % | 35,52 % | 43,05 % | 77,12 % | 329 | 1467 | 4757 |
+
+Avec 188 rayures annotées au test, le YOLO rare détecte 34 objets (AP50 11,2 %) ; après augmentation, 167 objets (AP50 76,2 %). Le coût global baisse de 27,3 % par rapport au rare. L'augmentation a été retenue sur le coût en validation avant le test.
+
+| Maintenance | Détectés /17 | Manqués | Fausses alertes | Délai moyen (s) | Coût |
+|---|---:|---:|---:|---:|---:|
+| ACP 95 % | 11 | 6 | 46 | 107,55 | 928,75 |
+| Isolation Forest | 10 | 7 | 116 | 34,1 | 1393,75 |
+| Autoencodeur | 16 | 1 | 97 | 74,25 | 811,88 |
+
+L'ACP minimise le coût sur validation (296,875 unités) et reste la référence sélectionnée avant test ; le meilleur coût de l'autoencodeur sur test est une observation, pas une nouvelle sélection. Les deux besoins nécessitent une validation industrielle supplémentaire.
+
+### Résultats complémentaires (validation uniquement)
+
+| Budget YOLO rare augmenté | Max. mAP50 | Max. mAP50-95 | Époque du max. mAP50-95 | Durée |
+|---|---:|---:|---:|---:|
+| 12 | 66,71 % | 37,38 % | 12 | 18,02 min |
+| 25 | 69,72 % | 39,02 % | 24 | 21,39 min |
+| 50 | 70,41 % | 40,45 % | 49 | 41,25 min |
+
+Les taux d'apprentissage diffèrent selon le budget. La progression ralentit vers les dernières époques, sans signe net de surapprentissage durable. L'optimum global n'est pas démontré. Les modèles initiaux à 12 époques restent figés pour garantir la cohérence de l'évaluation finale.
+
+| SKAB (9 expériences de validation) | F1 points | AP points | Manqués | Fausses alertes | Délai (s) | Coût |
+|---|---:|---:|---:|---:|---:|---:|
+| ACP 95 % | 0,487846 | 0,598114 | 2 | 14 | 85,000 | 296,875 |
+| LSTM h16 | 0,483346 | 0,622069 | 2 | 23 | 67,000 | 390,000 |
+| CNN AE | 0,507123 | 0,670730 | 1 | 39 | 64,875 | 413,125 |
+| Isolation Forest | 0,138833 | 0,447611 | 4 | 41 | 112,400 | 646,250 |
+
+Le LSTM réduit le coût du CNN de 5,6 %, mais manque un événement supplémentaire. L'ACP conserve le coût minimal sur validation ; aucune nouvelle sélection sur test n'a été effectuée. L'étude LSTM ne constitue pas un test de prédiction avant l'apparition de l'anomalie.
+
+### Complément de convergence (validation seule, après comparaison principale)
+
+Trois entraînements YOLO supplémentaires ont été exécutés en parallèle sur CPU avec un budget maximal de 50 époques, patience 8, 3 threads, graine 0, résolution 256, batch 8 et les mêmes réglages que l'étude du modèle augmenté. Seuls les cycles dont la validation est terminée sont comptés. Les poids de test du rendu principal n'ont pas changé.
+
+| Variante | Époques évaluées | Meilleure époque mAP50-95 | Max. mAP50-95 (validation) |
+|---|---:|---:|---:|
+| Complet | 23 | 17 | 38,645 % |
+| Rare | 24 | 24 | 31,475 % |
+| Rare répété | 24 | 24 | 36,482 % |
+| Rare augmenté | 50 | 49 | 40,449 % |
+
+Commande reproductible (exemple complet, adapter jeu et nom pour les deux autres) :
+
+```powershell
+uv run python -c "import torch; from pathlib import Path; from outils import tp_utils as tp; torch.set_num_threads(3); torch.set_num_interop_threads(1); tp.charger_yolo('yolov8n.pt').train(data=str(tp.DONNEES/'NEU_YOLO_projet'/'config.yaml'), epochs=50, patience=8, imgsz=256, batch=8, device='cpu', workers=0, seed=0, deterministic=True, warmup_epochs=1, close_mosaic=3, plots=True, project=str(Path('projet/sorties/etude_50_comparaison').resolve()), name='complet_50')"
+```
+
+Pour rare : jeu `NEU_YOLO_rare`, nom `rare_50`. Pour répété : jeu `NEU_YOLO_rare_equilibre`, nom `rare_equilibre_50`. Les historiques valides s'arrêtent aux époques indiquées dans le tableau ; les exécutions ont été interrompues. Budget et taux d'apprentissage diffèrent du paramétrage initial à 12 époques.
+
+L'étude complémentaire SKAB a évalué les 50 checkpoints du CNN et du LSTM h=16 sur la même validation (protocole AB).
+
+| Modèle | Coût à 12 | Coût à 25 | Coût à 50 | Meilleure époque | Coût minimal |
+|---|---:|---:|---:|---:|---:|
+| CNN | 413,125 | 388,125 | 477,500 | 15 | 328,750 |
+| LSTM | 390,000 | 374,375 | 426,250 | 16 | 338,125 |
+
+```bash
+uv run python -m projet.etude_maintenance_50
+uv run python -m projet.etude_maintenance_toutes_epoques
+```
+
+La référence ACP conserve le coût minimal sur validation (296,875). Les meilleurs checkpoints sont observés sur un seul jeu de validation, pas des optima universels. Les nouvelles études n'ont pas été évaluées sur le test. Le pipeline principal reproduit toujours la campagne de test initiale en 1,64 minute mesurée. Les CSV des études complémentaires sont dans l'asset `etudes_complementaires.zip` de la Release `rendu-usine4`. Ces entraînements facultatifs ne sont pas nécessaires à la relance.
+
+### Sorties générées
+
+- `projet/sorties/inspection/test_resume.csv` : résultats globaux.
+- `projet/sorties/inspection/test_classes.csv` : résultats par classe.
+- `projet/sorties/skab/test_resume.csv` : résultats globaux.
+- `projet/sorties/skab/test_experiences.csv` : résultats par expérience, délais, alarmes et événements manqués.
+- `projet/sorties/skab/etude_lstm/` : résultats de validation LSTM et comparaison des quatre familles.
+- `courbes_entrainement/` dans l'archive de résultats : historiques YOLO à 12, 25 et 50 époques.
+- Les CSV `validation_*.csv` sont produits par les options de formation/validation et inclus dans l'archive de résultats. L'analyse qualitative sur validation se trouve sous `projet/sorties/inspection/analyse_validation/`.
+
+## 6. Usage des outils d'IA
+
+Usage de l’IA : j’ai réalisé les expérimentations sur mon ordinateur et obtenu les résultats chiffrés par exécution du pipeline. L’IA m’a servi d’assistant pour le développement et le débogage du code, l’analyse des résultats et la rédaction des documents.
