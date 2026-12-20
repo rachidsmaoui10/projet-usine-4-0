@@ -130,4 +130,4 @@ L'ACP minimise le coût sur validation (296,875 unités) et reste la référence
 
 ## 6. Usage des outils d'IA
 
-Une IA générative a été utilisée pour assister la préparation et la correction du code, l'organisation des expériences, l'analyse des résultats et la rédaction du brouillon du rapport et du README ; les mesures présentées proviennent des exécutions locales.
+Usage de l’IA : j’ai réalisé les expérimentations sur mon ordinateur et obtenu les résultats chiffrés par exécution du pipeline. L’IA m’a servi d’assistant pour le développement et le débogage du code, l’analyse des résultats et la rédaction des documents.
