@@ -154,6 +154,39 @@ Les taux d'apprentissage diffèrent selon le budget. La progression ralentit ver
 
 Le LSTM réduit le coût du CNN de 5,6 %, mais manque un événement supplémentaire. L'ACP conserve le coût minimal sur validation ; aucune nouvelle sélection sur test n'a été effectuée. L'étude LSTM ne constitue pas un test de prédiction avant l'apparition de l'anomalie.
 
+### Complément de convergence (validation seule, après comparaison principale)
+
+Trois entraînements YOLO supplémentaires ont été exécutés en parallèle sur CPU avec un budget maximal de 50 époques, patience 8, 3 threads, graine 0, résolution 256, batch 8 et les mêmes réglages que l'étude du modèle augmenté. Seuls les cycles dont la validation est terminée sont comptés. Les poids de test du rendu principal n'ont pas changé.
+
+| Variante | Époques évaluées | Meilleure époque mAP50-95 | Max. mAP50-95 (validation) |
+|---|---:|---:|---:|
+| Complet | 23 | 17 | 38,645 % |
+| Rare | 24 | 24 | 31,475 % |
+| Rare répété | 24 | 24 | 36,482 % |
+| Rare augmenté | 50 | 49 | 40,449 % |
+
+Commande reproductible (exemple complet, adapter jeu et nom pour les deux autres) :
+
+```powershell
+uv run python -c "import torch; from pathlib import Path; from outils import tp_utils as tp; torch.set_num_threads(3); torch.set_num_interop_threads(1); tp.charger_yolo('yolov8n.pt').train(data=str(tp.DONNEES/'NEU_YOLO_projet'/'config.yaml'), epochs=50, patience=8, imgsz=256, batch=8, device='cpu', workers=0, seed=0, deterministic=True, warmup_epochs=1, close_mosaic=3, plots=True, project=str(Path('projet/sorties/etude_50_comparaison').resolve()), name='complet_50')"
+```
+
+Pour rare : jeu `NEU_YOLO_rare`, nom `rare_50`. Pour répété : jeu `NEU_YOLO_rare_equilibre`, nom `rare_equilibre_50`. Les historiques valides s'arrêtent aux époques indiquées dans le tableau ; les exécutions ont été interrompues. Budget et taux d'apprentissage diffèrent du paramétrage initial à 12 époques.
+
+L'étude complémentaire SKAB a évalué les 50 checkpoints du CNN et du LSTM h=16 sur la même validation (protocole AB).
+
+| Modèle | Coût à 12 | Coût à 25 | Coût à 50 | Meilleure époque | Coût minimal |
+|---|---:|---:|---:|---:|---:|
+| CNN | 413,125 | 388,125 | 477,500 | 15 | 328,750 |
+| LSTM | 390,000 | 374,375 | 426,250 | 16 | 338,125 |
+
+```bash
+uv run python -m projet.etude_maintenance_50
+uv run python -m projet.etude_maintenance_toutes_epoques
+```
+
+La référence ACP conserve le coût minimal sur validation (296,875). Les meilleurs checkpoints sont observés sur un seul jeu de validation, pas des optima universels. Les nouvelles études n'ont pas été évaluées sur le test. Le pipeline principal reproduit toujours la campagne de test initiale en 1,64 minute mesurée. Les CSV des études complémentaires sont dans l'asset `etudes_complementaires.zip` de la Release `rendu-usine4`. Ces entraînements facultatifs ne sont pas nécessaires à la relance.
+
 ### Sorties générées
 
 - `projet/sorties/inspection/test_resume.csv` : résultats globaux.
