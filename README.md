@@ -21,7 +21,7 @@ Le projet conserve l’environnement du cours (`pyproject.toml`, `uv.lock`, `out
 
 1. Télécharger le jeu [NEU-DET](https://www.kaggle.com/datasets/zy12345/neudet) sur Kaggle (1 800 images JPG et 1 800 annotations XML). Extraire le dataset dans `donnees/NEU/`, conformément à la section Données du [dépôt du cours](https://github.com/FranklinB13/applications-modeles-ia-td). Préserver les noms des images et annotations et leurs répertoires. La commande de préparation utilise `tp.voc_vers_yolo` et le découpage officiel `tp.decoupage_neu()`.
 2. SKAB est téléchargé/chargé automatiquement par `tp.charger_skab()` au premier lancement. Ne pas mélanger les enregistrements.
-3. Dans les [Releases du dépôt](https://github.com/rachidsmaoui10/projet-usine-4-0/releases/tag/rendu-usine4), télécharger l'asset **usine4-modeles.zip** et extraire son contenu directement dans `projet/modeles/` (sans dossier intermédiaire supplémentaire). Cela fournit les poids et seuils déjà figés, sans les versionner dans Git. Si le dossier `projet/modeles/` contient déjà les neuf fichiers (par exemple dans l’archive de vérification), il n’est pas nécessaire de télécharger ou d’extraire de nouveau les poids.
+3. Dans les [Releases du dépôt](https://github.com/rachidsmaoui10/projet-usine-4-0/releases/tag/rendu-usine4), télécharger l'asset **usine4-modeles.zip** et extraire son contenu directement dans `projet/modeles/` (sans dossier intermédiaire supplémentaire). Cela fournit les poids et seuils déjà figés, sans les versionner dans Git. Si le dossier `projet/modeles/` contient déjà les neuf fichiers requis (par exemple dans l’archive de vérification), il n’est pas nécessaire de télécharger ou d’extraire de nouveau les poids.
 
 Fichiers attendus :
 
@@ -35,7 +35,8 @@ projet/modeles/
 ├── yolo_rare_augmente.pt
 ├── inspection_seuils_yolo.json
 ├── skab_classiques.joblib
-└── skab_ae.pt
+├── skab_ae.pt
+└── skab_lstm.pt          # facultatif : étude complémentaire, validation seule
 ```
 
 Sous PowerShell, après avoir téléchargé l'archive dans le dossier courant :
@@ -63,7 +64,7 @@ uv run python -m projet.main
 
 La commande prépare ou vérifie les découpages, charge les sauvegardes et reproduit les évaluations de test de toutes les variantes. Elle ne réentraîne aucun modèle et ne choisit aucun seuil sur le test. Un message explicite indique si des poids sont manquants.
 
-**Durée mesurée : 1,73 min (103,8 s)** sur Intel Core i5-1335U, 15,6 Go de RAM, Windows, CPU uniquement, Python 3.13, PyTorch CPU et Ultralytics 8.4.175. Mesure après installation, téléchargement des données et préparation initiale, avec les poids présents. Le premier lancement sur un clone propre peut prendre un peu plus de temps pour convertir/copier les images et télécharger SKAB. Le temps sur une machine de l’école n'a pas été mesuré.
+**Dernière durée mesurée : 1,64 min (98,4 s)** ; précédente relance : 1,73 min (103,8 s) sur Intel Core i5-1335U, 15,6 Go de RAM, Windows, CPU uniquement, Python 3.13, PyTorch CPU et Ultralytics 8.4.175. Mesure après installation, téléchargement des données et préparation initiale, avec les poids présents. Le premier lancement sur un clone propre peut prendre un peu plus de temps pour convertir/copier les images et télécharger SKAB. Le temps sur une machine de l’école n'a pas été mesuré.
 
 ### Refaire les entraînements si nécessaire (long)
 
@@ -82,6 +83,18 @@ uv run python -m projet.analyser_erreurs
 
 La première vérifie/prépare les données ; la seconde produit des illustrations d'erreurs **sur validation**, avec le modèle augmenté et le seuil déjà figé. Elle ne réutilise pas le test.
 
+### Études complémentaires sur validation (facultatives)
+
+Les résultats principaux de test sont ceux des modèles gelés avant leur évaluation. Les deux études ci-dessous ont été menées séparément sur la validation, sans réutiliser le test ni remplacer les poids de la comparaison principale.
+
+```bash
+uv run python -m projet.maintenance_lstm
+uv run python -m projet.etude_epochs --epochs 25
+uv run python -m projet.etude_epochs --epochs 50
+```
+
+Le LSTM est un autoencodeur récurrent à 16 ou 32 unités cachées : mêmes fenêtres, protocoles A/B/AB, coût et seuils candidats que l'autoencodeur CNN. Les six entraînements ont duré 26,60 s. Les deux commandes YOLO sont longues (21,39 et 41,25 min mesurées) : elles ne sont pas nécessaires pour reproduire le test principal. Profils YOLO : graine 0, résolution 256, batch 8, arrêt anticipé avec patience 6 ou 8, respectivement. Chaque entraînement part des poids génériques. La meilleure époque est observée sur la validation, non sur le test. Le modèle à 50 époques n'est pas le modèle utilisé pour les résultats de test ci-dessous.
+
 ## 4. Organisation et protocole
 
 | Fichier | Rôle |
@@ -91,6 +104,8 @@ La première vérifie/prépare les données ; la seconde produit des illustratio
 | `projet/entrainer_comparaison.py` | Entraînement YOLO complet, rare et répété |
 | `projet/preparer_augmentation.py` | Transformations ciblées et quatrième entraînement YOLO |
 | `projet/maintenance.py` | SKAB, ACP, Isolation Forest, autoencodeur, scores, seuils et évaluation |
+| `projet/maintenance_lstm.py` | Étude supplémentaire LSTM sur validation uniquement |
+| `projet/etude_epochs.py` | Étude sûre et indépendante des budgets 25/50 pour YOLO rare augmenté |
 | `projet/analyser_erreurs.py` | Illustrations et erreurs par image de validation |
 | `projet/preparer_rare.py`, `projet/preparer_rare_equilibre.py`, `projet/entrainer_neu.py` | Scripts intermédiaires de mise au point (la commande principale suffit) |
 | `projet/rapport.pdf` | Rapport et recommandations |
@@ -120,12 +135,33 @@ Avec 188 rayures annotées au test, le YOLO rare détecte 34 objets (AP50 11,2 %
 
 L'ACP minimise le coût sur validation (296,875 unités) et reste la référence sélectionnée avant test ; le meilleur coût de l'autoencodeur sur test est une observation, pas une nouvelle sélection. Les deux besoins nécessitent une validation industrielle supplémentaire.
 
+### Résultats complémentaires (validation uniquement)
+
+| Budget YOLO rare augmenté | Max. mAP50 | Max. mAP50-95 | Époque du max. mAP50-95 | Durée |
+|---|---:|---:|---:|---:|
+| 12 | 66,71 % | 37,38 % | 12 | 18,02 min |
+| 25 | 69,72 % | 39,02 % | 24 | 21,39 min |
+| 50 | 70,41 % | 40,45 % | 49 | 41,25 min |
+
+Les taux d'apprentissage diffèrent selon le budget. La progression ralentit vers les dernières époques, sans signe net de surapprentissage durable. L'optimum global n'est pas démontré. Les modèles initiaux à 12 époques restent figés pour garantir la cohérence de l'évaluation finale.
+
+| SKAB (9 expériences de validation) | F1 points | AP points | Manqués | Fausses alertes | Délai (s) | Coût |
+|---|---:|---:|---:|---:|---:|---:|
+| ACP 95 % | 0,487846 | 0,598114 | 2 | 14 | 85,000 | 296,875 |
+| LSTM h16 | 0,483346 | 0,622069 | 2 | 23 | 67,000 | 390,000 |
+| CNN AE | 0,507123 | 0,670730 | 1 | 39 | 64,875 | 413,125 |
+| Isolation Forest | 0,138833 | 0,447611 | 4 | 41 | 112,400 | 646,250 |
+
+Le LSTM réduit le coût du CNN de 5,6 %, mais manque un événement supplémentaire. L'ACP conserve le coût minimal sur validation ; aucune nouvelle sélection sur test n'a été effectuée. L'étude LSTM ne constitue pas un test de prédiction avant l'apparition de l'anomalie.
+
 ### Sorties générées
 
 - `projet/sorties/inspection/test_resume.csv` : résultats globaux.
 - `projet/sorties/inspection/test_classes.csv` : résultats par classe.
 - `projet/sorties/skab/test_resume.csv` : résultats globaux.
 - `projet/sorties/skab/test_experiences.csv` : résultats par expérience, délais, alarmes et événements manqués.
+- `projet/sorties/skab/etude_lstm/` : résultats de validation LSTM et comparaison des quatre familles.
+- `courbes_entrainement/` dans l'archive de résultats : historiques YOLO à 12, 25 et 50 époques.
 - Les CSV `validation_*.csv` sont produits par les options de formation/validation et inclus dans l'archive de résultats. L'analyse qualitative sur validation se trouve sous `projet/sorties/inspection/analyse_validation/`.
 
 ## 6. Usage des outils d'IA
